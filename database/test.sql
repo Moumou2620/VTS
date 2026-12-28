@@ -49,6 +49,24 @@ insert into t (proeve, ok) select 'rettelse fjerner godkendelsen', godkendt_tid 
 select pg_temp.bliv('00000000-0000-4000-8000-00000000000c');
 insert into t (proeve, ok) select 'gammel udgave ligger i historikken', count(*) = 1 and min(udgave -> 'data' ->> 'start') = '07:00' from public.koereseddel_historik where koereseddel = '00000000-0000-4000-8000-0000000000d1';
 
+-- Billeder og beskeder
+select pg_temp.bliv('00000000-0000-4000-8000-00000000000a');
+insert into t (proeve, ok) select 'A gemmer billede i egen mappe', not pg_temp.fejler($q$insert into storage.objects (bucket_id, name) values ('billeder', '00000000-0000-4000-8000-00000000000a/00000000-0000-4000-8000-0000000000d1/00000000-0000-4000-8000-0000000000e1.jpg')$q$);
+insert into t (proeve, ok) select 'A kan ikke gemme i andres mappe', pg_temp.fejler($q$insert into storage.objects (bucket_id, name) values ('billeder', '00000000-0000-4000-8000-00000000000b/00000000-0000-4000-8000-0000000000d1/00000000-0000-4000-8000-0000000000e2.jpg')$q$);
+insert into t (proeve, ok) select 'A ser sit billede', count(*) = 1 from storage.objects where bucket_id = 'billeder' and name like '00000000-0000-4000-8000-00000000000a/%';
+insert into t (proeve, ok) select 'A skriver til B og til alle', not pg_temp.fejler($q$insert into public.beskeder (id, til, tekst) values ('00000000-0000-4000-8000-0000000000f1', '00000000-0000-4000-8000-00000000000b', 'Privat'), ('00000000-0000-4000-8000-0000000000f2', null, 'Til alle')$q$);
+insert into t (proeve, ok) select 'A kan ikke skrive som en anden', pg_temp.fejler($q$insert into public.beskeder (id, fra, til, tekst) values (gen_random_uuid(), '00000000-0000-4000-8000-00000000000b', null, 'x')$q$);
+insert into t (proeve, ok) select 'A kan ikke rette eller slette beskeder', pg_temp.fejler($q$update public.beskeder set tekst = 'y'$q$) and pg_temp.fejler($q$delete from public.beskeder$q$);
+insert into t (proeve, ok) select 'A ser kollegers navn, men ikke deres profil', (select count(*) from public.samtaler() where navn = 'Test B') = 1 and (select count(*) from public.profiler) = 1;
+select pg_temp.bliv('00000000-0000-4000-8000-00000000000b');
+insert into t (proeve, ok) select 'B ser ikke billedet', count(*) = 0 from storage.objects where bucket_id = 'billeder' and name like '00000000-0000-4000-8000-00000000000a/%';
+insert into t (proeve, ok) select 'B får privat besked og har én ulæst', sidste = 'Privat' and ulaeste = 1 from public.samtaler() where id = '00000000-0000-4000-8000-00000000000a';
+select public.laes_samtale('00000000-0000-4000-8000-00000000000a', now() + interval '1 hour');
+insert into t (proeve, ok) select 'læst besked tælles ikke', ulaeste = 0 from public.samtaler() where id = '00000000-0000-4000-8000-00000000000a';
+select pg_temp.bliv('00000000-0000-4000-8000-00000000000c');
+insert into t (proeve, ok) select 'kontor ser billedet', count(*) = 1 from storage.objects where bucket_id = 'billeder' and name like '00000000-0000-4000-8000-00000000000a/%';
+insert into t (proeve, ok) select 'kontor ser fællesbesked, men ikke den private', (select count(*) from public.beskeder where id = '00000000-0000-4000-8000-0000000000f2') = 1 and (select count(*) from public.beskeder where id = '00000000-0000-4000-8000-0000000000f1') = 0;
+
 -- Glemt adgangskode og backup
 create temp table link (navn text, kode uuid) on commit drop; grant all on link to authenticated, anon;
 reset role; insert into auth.sessions (id, user_id) values (gen_random_uuid(), '00000000-0000-4000-8000-00000000000a'); set local role authenticated;
@@ -79,10 +97,12 @@ update public.profiler set aktiv = false where id = '00000000-0000-4000-8000-000
 insert into t (proeve, ok) select 'intet link til lukket adgang', pg_temp.fejler($q$select public.lav_nulstilling('00000000-0000-4000-8000-00000000000a')$q$);
 select pg_temp.bliv('00000000-0000-4000-8000-00000000000a');
 insert into t (proeve, ok) select 'lukket chauffør ser og gemmer intet', (select count(*) from public.koeresedler) = 0
+  and (select count(*) from public.beskeder) = 0 and (select count(*) from public.samtaler()) = 0 and pg_temp.fejler($q$insert into public.beskeder (id, til, tekst) values (gen_random_uuid(), null, 'x')$q$)
   and pg_temp.fejler($q$select public.gem_koereseddel(gen_random_uuid(), current_date, 'T2', '{}', 'data:image/png;base64,AA')$q$);
 
 set local role anon; select set_config('request.jwt.claims', '{"role":"anon"}', true);
-insert into t (proeve, ok) select 'uden login ses intet', pg_temp.fejler('select * from public.koeresedler') and pg_temp.fejler('select * from public.profiler') and pg_temp.fejler('select * from public.invitationer');
+insert into t (proeve, ok) select 'uden login ses intet', pg_temp.fejler('select * from public.koeresedler') and pg_temp.fejler('select * from public.profiler') and pg_temp.fejler('select * from public.invitationer') and pg_temp.fejler('select * from public.beskeder') and pg_temp.fejler('select * from public.samtaler()')
+  and (select count(*) from storage.objects where bucket_id = 'billeder') = 0;
 reset role;
 -- Resultatet vises som en "fejl" med vilje: det ruller alt tilbage
 do $$ declare r text; begin
