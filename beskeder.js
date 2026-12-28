@@ -52,6 +52,7 @@ async function visSamtale(id) {
         // Samme id ved nyt forsøg, så en besked ikke kommer to gange på dårligt net
         try { await api.kald('/rest/v1/beskeder', 'POST', { id: u.id, til: id === ALLE ? null : id, tekst: u.tekst.trim() }); }
         catch (x) { if (x.kode !== '23505') throw x; }
+        notif.meld('besked', u.id);
         if (udkast[id] === u) { delete udkast[id]; t.value = ''; }
         await hentTraad(id, true);
       } catch (x) { if (x.status === 401) return visLogin(x.message); besked(x.offline ? 'Beskeden er ikke sendt. Prøv igen, når der er net.' : x.message); }

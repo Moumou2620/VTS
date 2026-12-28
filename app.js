@@ -309,7 +309,7 @@ function visFaerdig(kontor = false) {
   indsaetBilleder(s);
   if ($('#godkend')) $('#godkend').onclick = async e => {
     e.target.disabled = true;
-    try { await api.rpc('godkend_koereseddel', { p_id: s.id, p_opdateret: s.opdateret }); await aabnKontor(s.id); besked('Køresedlen er godkendt.'); }
+    try { await api.rpc('godkend_koereseddel', { p_id: s.id, p_opdateret: s.opdateret }); notif.meld('godkendt', s.id); await aabnKontor(s.id); besked('Køresedlen er godkendt.'); }
     catch (f) { besked(f.message); e.target.disabled = false; }
   };
   // PDF'en laves på forhånd: iPhone tillader kun deling lige efter et tryk

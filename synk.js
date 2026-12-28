@@ -20,6 +20,7 @@ const synk = {
           const opdateret = await api.rpc('gem_koereseddel', {
             p_id: s.id, p_dato: s.dato, p_nr: s.nr, p_data: Object.fromEntries(FELTER.map(f => [f, s[f] ?? ''])), p_underskrift: s.underskriftChauffoer,
           });
+          notif.meld('sendt', s.id);
           const n = await lager.hent(s.id); // kan være rettet, mens den blev sendt
           if (n && n.status === 'afsluttet' && n.afsluttet === s.afsluttet) await lager.gem({ ...n, synk: 'ok', opdateret, godkendt_navn: null, godkendt_tid: null });
         } catch (e) {

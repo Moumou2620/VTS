@@ -59,7 +59,7 @@ async function logUd() {
   for (const b of await billedlager.mine()) if (b.sendt) await billedlager.slet(b.id);
   samtaler = []; ulaeste = 0; udkast = {}; aabenSamtale = null; navigator.clearAppBadge?.()?.catch?.(() => {});
   for (const u of billedUrler.values()) URL.revokeObjectURL(u); billedUrler.clear();
-  await api.logUd(); visLogin();
+  await notif.fra(); await api.logUd(); visLogin();
 }
 
 // ── TOP OG FANER ──
@@ -69,9 +69,9 @@ function visTop() {
   top_.innerHTML = `<h1 class="maerke">VTS</h1><button class="tilbage" id="ud">Log ud</button>`;
   $('#ud').onclick = logUd;
   return `<nav>${[...(k ? [['kontor', 'Køresedler'], ['folk', 'Medarbejdere']] : []), ['mine', k ? 'Min kørsel' : 'Køresedler'], ['beskeder', 'Beskeder' + talMaerke(ulaeste)]].map(([id, n]) =>
-    `<button data-fane="${id}" ${fane === id ? 'aria-current="page"' : ''}>${n}</button>`).join('')}</nav>`;
+    `<button data-fane="${id}" ${fane === id ? 'aria-current="page"' : ''}>${n}</button>`).join('')}</nav><div id="notif" hidden></div>`;
 }
-const bindFaner = () => app.querySelectorAll('[data-fane]').forEach(b => b.onclick = () => { fane = b.dataset.fane; visFane(); });
+const bindFaner = () => { app.querySelectorAll('[data-fane]').forEach(b => b.onclick = () => { fane = b.dataset.fane; visFane(); }); notif.vis(); };
 const visFane = () => fane === 'kontor' ? visKontor() : fane === 'folk' ? visFolk() : fane === 'beskeder' ? visSamtaler() : visOversigt();
 function visStart() { fane = api.profil()?.rolle === 'kontor' ? 'kontor' : 'mine'; tjekBeskeder(true); return visFane(); }
 
@@ -82,5 +82,6 @@ async function start() {
   if (kode && !api.session()) return slags === 'nykode' ? visNulstilling(kode) : visInvitation(kode);
   if (kode) { history.replaceState(null, '', location.pathname); besked('Du er allerede logget ind. Log ud for at bruge linket.'); }
   if (!api.session() || !api.profil()) return visLogin();
-  await visStart(); synk.koer();
+  await visStart(); synk.koer(); notif.forny();
+  if (NOTIF_LINK.test(location.hash)) { const h = location.hash; history.replaceState(null, '', location.pathname); await aabnLink(h); }
 }
