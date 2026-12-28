@@ -1,5 +1,5 @@
 // Sender afsluttede køresedler til kontoret og henter egne køresedler, fx på en ny telefon.
-const FELTER = ['chauffoer', 'medarbejdernr', 'regnr', 'haenger', 'start', 'slut', 'pauser', 'raadighed', 'kmStart', 'kmSlut', 'andenTimer', 'ture', 'bemaerkninger', 'afsluttet'];
+const FELTER = ['chauffoer', 'medarbejdernr', 'regnr', 'haenger', 'start', 'slut', 'pauser', 'raadighed', 'kmStart', 'kmSlut', 'andenTimer', 'ture', 'bemaerkninger', 'billeder', 'afsluttet'];
 const fraServer = r => ({
   ...r.data, id: r.id, bruger: r.bruger, nr: r.nr, dato: r.dato, status: 'afsluttet', underskriftChauffoer: r.underskrift || '',
   opdateret: r.opdateret, godkendt_navn: r.godkendt_navn, godkendt_tid: r.godkendt_tid, synk: 'ok',
@@ -27,6 +27,8 @@ const synk = {
           this.fejl = `Køreseddel ${s.nr} kunne ikke sendes: ${e.message}`;
         }
       }
+      try { await sendBilleder(); }
+      catch (e) { if (e.offline || e.status === 401) throw e; this.fejl ||= `Et billede kunne ikke sendes: ${e.message}`; }
       const fra = new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10), mig = api.session().id;
       const paaServer = await api.alle(`/rest/v1/koeresedler?select=id,opdateret&bruger=eq.${mig}&dato=gte.${fra}&order=id`);
       const her = new Map((await lager.alle()).map(s => [s.id, s]));

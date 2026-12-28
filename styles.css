@@ -48,3 +48,9 @@ button:disabled { opacity: .55; }
 .person .linkboks { display: grid; gap: 8px; } .person div { flex-wrap: wrap; gap: 8px 16px; } a.lille { display: inline-flex; align-items: center; text-decoration: none; }
 .person form { display: flex; gap: 10px; align-items: center; } .person form input { margin: 0; }
 .lille { flex-shrink: 0; white-space: nowrap; } .person form input { min-width: 0; }
+
+.billede { margin: 0 0 18px; padding-bottom: 14px; border-bottom: 1px solid #cdd0df; } .billede img { display: block; width: 100%; max-height: 420px; min-height: 80px; object-fit: contain; background: var(--lys); border-radius: 8px; margin-bottom: 10px; }
+.antal { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--roed); color: #fff; font-size: 13px; line-height: 22px; text-align: center; }
+.uddrag { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.boble { width: fit-content; max-width: 85%; margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: var(--lys); overflow-wrap: anywhere; } .boble p { margin: 0; white-space: pre-wrap; } .boble.min { margin-left: auto; background: #dfe3f5; } .boble small { font-size: 13px; }
+#skriv { position: sticky; bottom: 0; display: flex; gap: 10px; align-items: end; margin: 16px -16px -40px; padding: 10px 16px calc(env(safe-area-inset-bottom) + 10px); background: #fff; border-top: 1px solid var(--kant); } #skriv textarea { margin: 0; min-width: 0; }

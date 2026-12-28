@@ -57,6 +57,18 @@ const api = {
       return this.raa(sti, metode, krop, await this.token(true), ekstra);
     }
   },
+  // Billeder: sender en fil, eller henter den, når der ikke er en med
+  async fil(sti, blob) {
+    const proev = async t => {
+      let r;
+      try { r = await fetch(SB_URL + sti, { method: blob ? 'POST' : 'GET', body: blob, headers: { apikey: SB_KEY, Authorization: `Bearer ${t}`, ...(blob && { 'Content-Type': blob.type }) }, signal: AbortSignal.timeout?.(60000) }); }
+      catch { throw new ApiFejl('Der er ikke forbindelse til nettet.', 0); }
+      if (r.ok) return blob ? null : r.blob();
+      const d = await r.json().catch(() => null);
+      throw new ApiFejl([d?.error, d?.message].filter(Boolean).join(': ') || 'Billedet kunne ikke hentes.', r.status);
+    };
+    return proev(await this.token());
+  },
   rpc(navn, krop) { return this.kald('/rest/v1/rpc/' + navn, 'POST', krop); },
 
   // Henter alle rækker, også når der er flere end databasens grænse pr. svar

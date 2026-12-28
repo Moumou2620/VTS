@@ -52,24 +52,28 @@ async function visNulstilling(kode) {
 }
 async function logUd() {
   await gemNu();
-  const venter = (await lager.alle()).filter(s => s.synk === 'venter' || s.status !== 'afsluttet').length;
+  const foto = new Set((await ventendeBilleder()).map(b => b.seddel));
+  const venter = (await lager.alle()).filter(s => s.synk === 'venter' || s.status !== 'afsluttet' || foto.has(s.id)).length;
   if (!confirm(venter ? `${venter} ${venter === 1 ? 'køreseddel er' : 'køresedler er'} ikke sendt endnu. De bliver på telefonen, til du logger ind igen. Vil du logge ud?` : 'Vil du logge ud?')) return;
-  for (const s of await lager.alle()) if (s.status === 'afsluttet' && s.synk === 'ok') await lager.slet(s.id);
+  for (const s of await lager.alle()) if (s.status === 'afsluttet' && s.synk === 'ok' && !foto.has(s.id)) await lager.slet(s.id);
+  for (const b of await billedlager.mine()) if (b.sendt) await billedlager.slet(b.id);
+  samtaler = []; ulaeste = 0; udkast = {}; aabenSamtale = null; navigator.clearAppBadge?.()?.catch?.(() => {});
+  for (const u of billedUrler.values()) URL.revokeObjectURL(u); billedUrler.clear();
   await api.logUd(); visLogin();
 }
 
 // ── TOP OG FANER ──
 let fane = 'mine';
 function visTop() {
-  const p = api.profil(), k = p?.rolle === 'kontor';
+  const k = api.profil()?.rolle === 'kontor';
   top_.innerHTML = `<h1 class="maerke">VTS</h1><button class="tilbage" id="ud">Log ud</button>`;
   $('#ud').onclick = logUd;
-  return k ? `<nav>${[['kontor', 'Alle køresedler'], ['folk', 'Medarbejdere'], ['mine', 'Min kørsel']].map(([id, n]) =>
-    `<button data-fane="${id}" ${fane === id ? 'aria-current="page"' : ''}>${n}</button>`).join('')}</nav>` : '';
+  return `<nav>${[...(k ? [['kontor', 'Køresedler'], ['folk', 'Medarbejdere']] : []), ['mine', k ? 'Min kørsel' : 'Køresedler'], ['beskeder', 'Beskeder' + talMaerke(ulaeste)]].map(([id, n]) =>
+    `<button data-fane="${id}" ${fane === id ? 'aria-current="page"' : ''}>${n}</button>`).join('')}</nav>`;
 }
 const bindFaner = () => app.querySelectorAll('[data-fane]').forEach(b => b.onclick = () => { fane = b.dataset.fane; visFane(); });
-const visFane = () => fane === 'kontor' ? visKontor() : fane === 'folk' ? visFolk() : visOversigt();
-function visStart() { fane = api.profil()?.rolle === 'kontor' ? 'kontor' : 'mine'; return visFane(); }
+const visFane = () => fane === 'kontor' ? visKontor() : fane === 'folk' ? visFolk() : fane === 'beskeder' ? visSamtaler() : visOversigt();
+function visStart() { fane = api.profil()?.rolle === 'kontor' ? 'kontor' : 'mine'; tjekBeskeder(true); return visFane(); }
 
 const LINK = /^#(invitation|nykode)=([0-9a-f-]{36})$/i;
 addEventListener('hashchange', () => { if (LINK.test(location.hash)) start(); }); // linket åbnes, mens appen allerede er fremme

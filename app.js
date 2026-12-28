@@ -62,9 +62,9 @@ async function visOversigt() {
       ${s.status === 'afsluttet' ? `<span class="${s.synk === 'ok' ? 'ok' : 'venter'}">${synkTekst(s)}</span>` : ''}
     </button></li>`;
   };
-  const venter = sedler.filter(s => s.synk === 'venter').length;
+  const venter = sedler.filter(s => s.synk === 'venter').length, foto = venter ? 0 : (await ventendeBilleder()).length;
   app.innerHTML = `${visTop()}
-    ${synk.fejl ? `<div class="advarsel"><p>${esc(synk.fejl)}</p></div>` : venter ? `<div class="advarsel"><p>${venter} ${venter === 1 ? 'køreseddel venter' : 'køresedler venter'} på at blive sendt. Det sker automatisk, når der er net.</p></div>` : ''}
+    ${synk.fejl ? `<div class="advarsel"><p>${esc(synk.fejl)}</p></div>` : venter ? `<div class="advarsel"><p>${venter} ${venter === 1 ? 'køreseddel venter' : 'køresedler venter'} på at blive sendt. Det sker automatisk, når der er net.</p></div>` : foto ? `<div class="advarsel"><p>${foto} ${foto === 1 ? 'billede' : 'billeder'} mangler at blive sendt. Det sker automatisk, når der er net.</p></div>` : ''}
     <button class="stor" id="ny">Ny køreseddel</button>
     ${kladder.length ? `<h2>Ikke afsluttet</h2><ul>${kladder.map(kort).join('')}</ul>` : ''}
     <div class="raekke"><h2>Afsluttede</h2><input type="month" id="maaned" aria-label="Måned" value="${maaned}"></div>
@@ -110,7 +110,7 @@ async function nySeddel() {
   const s = {
     id: nytId(), bruger: p.id, status: 'kladde', nr: '', dato: idag(), chauffoer: p.navn, medarbejdernr: p.medarbejdernr,
     regnr: f.regnr || '', haenger: f.haenger || '', start: '', slut: '', kmStart: f.kmSlut || '', kmSlut: '', andenTimer: '',
-    pauser: [], raadighed: [], ture: [nyTur()], bemaerkninger: '', underskriftChauffoer: '',
+    pauser: [], raadighed: [], ture: [nyTur()], billeder: [], bemaerkninger: '', underskriftChauffoer: '',
   };
   await lager.gem(s);
   navigator.storage?.persist?.();
@@ -166,6 +166,7 @@ function visSkema() {
         ${s.ture.length > 1 ? `<button type="button" class="fjern" data-fjern="ture.${i}">Fjern tur ${i + 1}</button>` : ''}
       </fieldset>`).join('')}
       <button type="button" class="svag" data-tilfoej="ture">Tilføj tur</button></section>
+    ${billedAfsnit(s)}
     <section><h2>Pauser</h2>${periodeListe('pauser', 'pause')}</section>
     <section><h2>Rådighedstid</h2><p class="note">Ventetid, hvor du må forlade bilen og på forhånd ved, hvor længe det varer. Anden ventetid er arbejdstid.</p>${periodeListe('raadighed', 'rådighedstid')}</section>
     <section><h2>Slut</h2><div class="to">${tid('slut', 'Sluttid')}${felt('kmSlut', 'Slut-km', TAL)}</div>
@@ -186,12 +187,15 @@ function visSkema() {
     if (d.tilfoej) { aktuel[d.tilfoej].push(d.tilfoej === 'ture' ? nyTur() : { fra: '', til: '' }); genTegn(`[data-sti="${d.tilfoej}.${aktuel[d.tilfoej].length - 1}.${d.tilfoej === 'ture' ? 'kunde' : 'fra'}"]`); }
     if (d.fjern) {
       const [n, i] = d.fjern.split('.');
-      if (!Object.values(aktuel[n][i]).some(Boolean) || confirm('Vil du fjerne det, du har udfyldt her?')) { aktuel[n].splice(i, 1); ugyldigUnderskrift(); genTegn(`[data-tilfoej="${n}"]`); }
+      if (!Object.values(aktuel[n][i]).some(Boolean) || confirm('Vil du fjerne det, du har udfyldt her?')) { aktuel[n].splice(i, 1); ugyldigUnderskrift(); genTegn(n === 'billeder' ? '[data-foto]' : `[data-tilfoej="${n}"]`); }
     }
+    if (d.foto) $('#' + d.foto).click();
     if (d.ryd) { aktuel[d.ryd] = ''; genTegn(`[data-flade="${d.ryd}"]`); }
   };
   f.onsubmit = e => { e.preventDefault(); afslut(); };
-  $('#slet').onclick = async () => { if (confirm('Vil du slette kladden? Den kan ikke hentes igen.')) { clearTimeout(gemUr); const id = aktuel.id; aktuel = null; await lager.slet(id); visOversigt(); } };
+  $('#slet').onclick = async () => { if (confirm('Vil du slette kladden? Den kan ikke hentes igen.')) { clearTimeout(gemUr); const id = aktuel.id; aktuel = null; await lager.slet(id); for (const b of await billedlager.mine()) if (b.seddel === id) await billedlager.slet(b.id); visOversigt(); } };
+  for (const id of ['#kamera', '#album']) $(id).onchange = e => { const v = [...e.target.files]; e.target.value = ''; if (v.length) tilfoejBilleder(v); };
+  indsaetBilleder(s);
   f.querySelectorAll('canvas').forEach(tegneflade);
   visStatus();
 }
@@ -297,10 +301,12 @@ function visFaerdig(kontor = false) {
     ${adv.length ? `<div class="advarsel">${adv.map(t => `<p>${esc(t)}</p>`).join('')}</div>` : ''}
     <ol class="ture">${s.ture.map(t => `<li><b>${esc(t.kunde)}</b><br>${esc(t.fra)} til ${esc(t.til)}</li>`).join('')}</ol>
     ${s.bemaerkninger?.trim() ? `<p><b>Bemærkninger</b><br>${esc(s.bemaerkninger)}</p>` : ''}
+    ${billedVisning(s)}
     ${kontor && !s.godkendt_tid ? '<button class="stor" id="godkend">Godkend køreseddel</button>' : ''}
     <button class="svag" id="del">Send som PDF</button><button class="svag" id="hent">Hent PDF</button>
     ${kontor ? '' : '<button class="svag" id="ret">Ret køresedlen</button>'}`;
   $('#tilbage').onclick = visFane;
+  indsaetBilleder(s);
   if ($('#godkend')) $('#godkend').onclick = async e => {
     e.target.disabled = true;
     try { await api.rpc('godkend_koereseddel', { p_id: s.id, p_opdateret: s.opdateret }); await aabnKontor(s.id); besked('Køresedlen er godkendt.'); }

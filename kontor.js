@@ -62,7 +62,7 @@ async function visBackup(nr) {
     const dato = sidst && new Date(sidst.tid).toLocaleDateString('da-DK', { day: 'numeric', month: 'long', year: 'numeric' });
     const fra = sidst?.tid || foerste?.oprettet, forfalden = fra && Date.now() - new Date(fra) > BACKUP_DAGE * 864e5;
     $('#paamind').innerHTML = forfalden ? `<div class="advarsel"><p>${dato ? `Sidste backup er fra ${dato}.` : 'Der er ikke taget backup endnu.'} Hent en ny nu.</p><button class="svag" data-backup>Hent backup</button></div>` : '';
-    $('#backup').innerHTML = `<h2>Backup</h2><p class="note">${dato ? `Sidst hentet ${dato}.` : 'Der er ikke hentet backup endnu.'} Filen indeholder alle køresedler og personoplysninger. Gem den et sikkert sted, og ikke kun på denne enhed.</p>${forfalden ? '' : '<button class="svag" data-backup>Hent backup</button>'}`;
+    $('#backup').innerHTML = `<h2>Backup</h2><p class="note">${dato ? `Sidst hentet ${dato}.` : 'Der er ikke hentet backup endnu.'} Filen indeholder alle køresedler, billeder og personoplysninger, men ikke beskeder. Gem den et sikkert sted, og ikke kun på denne enhed.</p>${forfalden ? '' : '<button class="svag" data-backup>Hent backup</button>'}`;
     app.querySelectorAll('[data-backup]').forEach(b => b.onclick = () => hentBackup(b));
   } catch (e) { if (nr === visning && $('#backup')) $('#backup').innerHTML = `<p class="note">Backup kan ikke hentes lige nu. ${esc(e.message)}</p>`; }
 }
@@ -73,9 +73,20 @@ async function hentBackup(knap) {
       api.alle('/rest/v1/koeresedler?select=*&order=oprettet,id', 100),
       api.alle('/rest/v1/koereseddel_historik?select=*&order=nr_i_raekken', 100),
       api.alle('/rest/v1/profiler?select=*&order=oprettet,id')]);
-    gemFil(new Blob([JSON.stringify({ app: 'VTS', version: 1, taget: new Date().toISOString(), koeresedler, historik, medarbejdere })], { type: 'application/json' }), `VTS-backup-${idag()}.json`);
+    const filer = [], mangler_ = [], stier = new Map();
+    for (const s of [...koeresedler, ...historik.map(h => h.udgave)]) for (const b of billederPaa(s.data)) stier.set(b.id, s);
+    const koe = [...stier];
+    await Promise.all([1, 2, 3, 4].map(async () => {
+      for (let x; (x = koe.shift());) {
+        try { filer.push([`billeder/${x[1].nr}/${x[0]}.jpg`, await billedBlob(x[1], x[0])]); }
+        catch (e) { if (e.offline) throw e; mangler_.push(x[0]); }
+        knap.textContent = `Henter billeder, ${stier.size - koe.length} af ${stier.size}`;
+      }
+    }));
+    filer.unshift(['koeresedler.json', new Blob([JSON.stringify({ app: 'VTS', version: 2, taget: new Date().toISOString(), koeresedler, historik, medarbejdere, billederDerMangler: mangler_ })])]);
+    gemFil(await lavZip(filer), `VTS-backup-${idag()}.zip`);
     await new Promise(r => setTimeout(r, 1500)); // giver telefonen tid til at vise filen
-    if (confirm(`Backup med ${koeresedler.length} ${koeresedler.length === 1 ? 'køreseddel' : 'køresedler'} er hentet. Er filen gemt?`)) {
+    if (confirm(`Backup med ${koeresedler.length} ${koeresedler.length === 1 ? 'køreseddel' : 'køresedler'} og ${filer.length - 1} ${filer.length === 2 ? 'billede' : 'billeder'} er hentet.${mangler_.length ? ` ${mangler_.length} billeder er ikke sendt fra telefonerne endnu.` : ''} Er filen gemt?`)) {
       await api.kald('/rest/v1/backup_log', 'POST', { antal: koeresedler.length });
       besked('Backuppen er noteret.');
     }

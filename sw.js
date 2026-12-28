@@ -1,6 +1,6 @@
 // Gør at appen virker uden net. Hæv VERSION, hver gang filerne ændres.
-const VERSION = 'vts-v4';
-const FILER = ['./', 'index.html', 'styles.css', 'regler.js', 'pdf.js', 'api.js', 'synk.js', 'konto.js', 'kontor.js', 'app.js', 'manifest.json',
+const VERSION = 'vts-v5';
+const FILER = ['./', 'index.html', 'styles.css', 'regler.js', 'pdf.js', 'api.js', 'billeder.js', 'synk.js', 'konto.js', 'kontor.js', 'beskeder.js', 'app.js', 'manifest.json',
   'icons/logo.png', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(VERSION).then(c => c.addAll(FILER.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));

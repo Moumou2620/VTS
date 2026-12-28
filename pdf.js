@@ -97,6 +97,19 @@ async function lavPdf(s) {
   await felt(B - M - 480, 'Kørselsleder', '', s.godkendt_navn);
   if (s.godkendt_tid) { font(19); c.fillText('Godkendt digitalt', B - M - 480, y + 70); c.fillText(new Date(s.godkendt_tid).toLocaleString('da-DK', { dateStyle: 'short', timeStyle: 'short' }), B - M - 480, y + 96); }
 
+  for (const b of billederPaa(s)) {
+    let i = null, u = '';
+    try { u = URL.createObjectURL(await billedBlob(s, b.id)); i = await hentBillede(u); } catch {} finally { if (u) URL.revokeObjectURL(u); }
+    if (b === s.billeder[0]) nySide();
+    const f = i ? Math.min((B - 2 * M) / i.width, 640 / i.height) : 0, h = i ? i.height * f : 30;
+    plads(h + 90);
+    font(20, true); c.fillText(`Billede: ${b.type}`, M, y); y += 28;
+    font(17); for (const l of linjer([b.tekst, new Date(b.tid).toLocaleString('da-DK', { dateStyle: 'short', timeStyle: 'short' })].filter(Boolean).join('\n'), B - 2 * M)) { c.fillText(l, M, y); y += 22; }
+    y += 6;
+    if (i) c.drawImage(i, M, y, i.width * f, h); else c.fillText('Billedet var ikke tilgængeligt, da PDF\'en blev lavet.', M, y);
+    y += h + 30;
+  }
+
   sider.forEach((l, i) => {
     c = l.getContext('2d'); font(15); c.fillStyle = '#555';
     c.fillText(`${s.nr || 'Kladde'}  ·  Side ${i + 1} af ${sider.length}`, M, H - M);
