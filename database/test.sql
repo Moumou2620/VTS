@@ -7,15 +7,15 @@ $$ select set_config('request.jwt.claims', json_build_object('sub', u, 'role', '
 create function pg_temp.fejler(q text) returns boolean language plpgsql as $$ begin execute q; return false; exception when others then return true; end $$;
 grant execute on all functions in schema pg_temp to authenticated, anon;
 
-insert into public.invitationer (kode, navn, rolle) values
- ('00000000-0000-4000-8000-0000000000a1','Test A','chauffoer'), ('00000000-0000-4000-8000-0000000000b1','Test B','chauffoer'), ('00000000-0000-4000-8000-0000000000c1','Test Kontor','kontor');
+insert into public.invitationer (kode, navn, rolle, telefon) values
+ ('00000000-0000-4000-8000-0000000000a1','Test A','chauffoer','+4500000000'), ('00000000-0000-4000-8000-0000000000b1','Test B','chauffoer',''), ('00000000-0000-4000-8000-0000000000c1','Test Kontor','kontor','');
 insert into t (proeve, ok) select 'konto uden invitation afvises', pg_temp.fejler($q$insert into auth.users (id, email, raw_user_meta_data) values (gen_random_uuid(), 'x@example.test', '{}')$q$);
 insert into auth.users (id, email, raw_user_meta_data) values
  ('00000000-0000-4000-8000-00000000000a','a@example.test','{"invitation":"00000000-0000-4000-8000-0000000000a1","rolle":"kontor"}'),
  ('00000000-0000-4000-8000-00000000000b','b@example.test','{"invitation":"00000000-0000-4000-8000-0000000000b1"}'),
  ('00000000-0000-4000-8000-00000000000c','c@example.test','{"invitation":"00000000-0000-4000-8000-0000000000c1"}');
 insert into t (proeve, ok) select 'invitation virker kun én gang', pg_temp.fejler($q$insert into auth.users (id, email, raw_user_meta_data) values (gen_random_uuid(), 'y@example.test', '{"invitation":"00000000-0000-4000-8000-0000000000a1"}')$q$);
-insert into t (proeve, ok) select 'rollen kommer fra invitationen', rolle = 'chauffoer' from public.profiler where id = '00000000-0000-4000-8000-00000000000a';
+insert into t (proeve, ok) select 'rolle og telefon kommer fra invitationen', rolle = 'chauffoer' and telefon = '+4500000000' from public.profiler where id = '00000000-0000-4000-8000-00000000000a';
 
 set local role authenticated;
 select pg_temp.bliv('00000000-0000-4000-8000-00000000000a');
@@ -34,9 +34,10 @@ insert into t (proeve, ok) select 'B ser ikke A', (select count(*) from public.k
 insert into t (proeve, ok) select 'B kan ikke overskrive A', pg_temp.fejler($q$select public.gem_koereseddel('00000000-0000-4000-8000-0000000000d1', current_date, 'T1', '{}', 'data:image/png;base64,BB')$q$);
 
 select pg_temp.bliv('00000000-0000-4000-8000-00000000000c');
-insert into t (proeve, ok) select 'kontor ser alle', (select count(*) from public.koeresedler) = 1 and (select count(*) from public.profiler) >= 3;
-select public.godkend_koereseddel(id, opdateret) from public.koeresedler;
-insert into t (proeve, ok) select 'kontor godkender', godkendt_navn = 'Test Kontor' from public.koeresedler;
+insert into t (proeve, ok) select 'kontor ser alle', (select count(*) from public.koeresedler where id = '00000000-0000-4000-8000-0000000000d1') = 1 and (select count(*) from public.profiler) >= 3;
+select public.godkend_koereseddel(id, opdateret) from public.koeresedler where id = '00000000-0000-4000-8000-0000000000d1';
+insert into t (proeve, ok) select 'kontor retter telefon, og ugyldigt nummer afvises', not pg_temp.fejler($q$update public.profiler set telefon = '+4511111111' where id = '00000000-0000-4000-8000-00000000000b'$q$) and pg_temp.fejler($q$update public.profiler set telefon = 'abc' where id = '00000000-0000-4000-8000-00000000000b'$q$);
+insert into t (proeve, ok) select 'kontor godkender', godkendt_navn = 'Test Kontor' from public.koeresedler where id = '00000000-0000-4000-8000-0000000000d1';
 insert into t (proeve, ok) select 'kontor kan invitere', not pg_temp.fejler($q$insert into public.invitationer (navn, rolle) values ('Ny','chauffoer')$q$);
 insert into t (proeve, ok) select 'kontor kan ikke lukke sig selv ude', pg_temp.fejler($q$update public.profiler set aktiv = false where id = auth.uid()$q$);
 
@@ -46,8 +47,36 @@ insert into t (proeve, ok) select 'samme udgave igen bevarer godkendelsen', godk
 select public.gem_koereseddel('00000000-0000-4000-8000-0000000000d1', current_date, 'T1', '{"start":"08:00"}', 'data:image/png;base64,AA');
 insert into t (proeve, ok) select 'rettelse fjerner godkendelsen', godkendt_tid is null from public.koeresedler;
 select pg_temp.bliv('00000000-0000-4000-8000-00000000000c');
-insert into t (proeve, ok) select 'gammel udgave ligger i historikken', count(*) = 1 and min(udgave -> 'data' ->> 'start') = '07:00' from public.koereseddel_historik;
+insert into t (proeve, ok) select 'gammel udgave ligger i historikken', count(*) = 1 and min(udgave -> 'data' ->> 'start') = '07:00' from public.koereseddel_historik where koereseddel = '00000000-0000-4000-8000-0000000000d1';
+
+-- Glemt adgangskode og backup
+create temp table link (navn text, kode uuid) on commit drop; grant all on link to authenticated, anon;
+reset role; insert into auth.sessions (id, user_id) values (gen_random_uuid(), '00000000-0000-4000-8000-00000000000a'); set local role authenticated;
+insert into link values ('gammel', public.lav_nulstilling('00000000-0000-4000-8000-00000000000a'));
+insert into link values ('ny', public.lav_nulstilling('00000000-0000-4000-8000-00000000000a')), ('b', public.lav_nulstilling('00000000-0000-4000-8000-00000000000b')), ('b2', gen_random_uuid());
+insert into t (proeve, ok) select 'kontor kan ikke læse links direkte', pg_temp.fejler('select * from public.nulstillinger');
+insert into t (proeve, ok) select 'kontor logger backup', not pg_temp.fejler('insert into public.backup_log (antal) values (1)');
+insert into t (proeve, ok) select 'kontor ser backup', count(*) >= 1 from public.backup_log;
+select pg_temp.bliv('00000000-0000-4000-8000-00000000000b');
+insert into t (proeve, ok) select 'chauffør kan ikke lave link', pg_temp.fejler($q$select public.lav_nulstilling('00000000-0000-4000-8000-00000000000c')$q$);
+insert into t (proeve, ok) select 'chauffør kan ikke logge eller se backup', pg_temp.fejler('insert into public.backup_log (antal) values (1)') and (select count(*) from public.backup_log) = 0;
+set local role anon; select set_config('request.jwt.claims', '{"role":"anon"}', true);
+insert into t (proeve, ok) select 'uden login kan man ikke lave link', pg_temp.fejler($q$select public.lav_nulstilling('00000000-0000-4000-8000-00000000000c')$q$);
+insert into t (proeve, ok) select 'nyt link afløser det gamle', public.vis_nulstilling((select kode from link where navn = 'gammel')) is null and public.vis_nulstilling((select kode from link where navn = 'ny')) = 'Test A';
+insert into t (proeve, ok) select 'gættet link afvises', pg_temp.fejler($q$select public.nulstil_adgangskode((select kode from link where navn = 'b2'), 'proevekode-1')$q$);
+insert into t (proeve, ok) select 'for kort kode afvises', pg_temp.fejler($q$select public.nulstil_adgangskode((select kode from link where navn = 'ny'), 'kort')$q$);
+insert into t (proeve, ok) select 'gyldigt link giver mailen', public.nulstil_adgangskode((select kode from link where navn = 'ny'), 'proevekode-1') = 'a@example.test';
+insert into t (proeve, ok) select 'link virker kun én gang', pg_temp.fejler($q$select public.nulstil_adgangskode((select kode from link where navn = 'ny'), 'proevekode-2')$q$);
+reset role;
+insert into t (proeve, ok) select 'koden er skiftet, og kun for A', (select encrypted_password = extensions.crypt('proevekode-1', encrypted_password) from auth.users where id = '00000000-0000-4000-8000-00000000000a')
+  and (select encrypted_password is null from auth.users where id = '00000000-0000-4000-8000-00000000000b');
+insert into t (proeve, ok) select 'gamle logins er lukket', count(*) = 0 from auth.sessions where user_id = '00000000-0000-4000-8000-00000000000a';
+update public.nulstillinger set udloeber = now() - interval '1 minute' where bruger = '00000000-0000-4000-8000-00000000000b';
+insert into t (proeve, ok) select 'udløbet link afvises', pg_temp.fejler($q$select public.nulstil_adgangskode((select kode from link where navn = 'b'), 'proevekode-1')$q$);
+set local role authenticated; select pg_temp.bliv('00000000-0000-4000-8000-00000000000c');
+
 update public.profiler set aktiv = false where id = '00000000-0000-4000-8000-00000000000a';
+insert into t (proeve, ok) select 'intet link til lukket adgang', pg_temp.fejler($q$select public.lav_nulstilling('00000000-0000-4000-8000-00000000000a')$q$);
 select pg_temp.bliv('00000000-0000-4000-8000-00000000000a');
 insert into t (proeve, ok) select 'lukket chauffør ser og gemmer intet', (select count(*) from public.koeresedler) = 0
   and pg_temp.fejler($q$select public.gem_koereseddel(gen_random_uuid(), current_date, 'T2', '{}', 'data:image/png;base64,AA')$q$);
