@@ -60,12 +60,12 @@ const api = {
   rpc(navn, krop) { return this.kald('/rest/v1/rpc/' + navn, 'POST', krop); },
 
   // Henter alle rækker, også når der er flere end databasens grænse pr. svar
-  async alle(sti) {
+  async alle(sti, antal = 500) {
     const ud = [];
     for (;;) {
-      const d = await this.kald(`${sti}&limit=500&offset=${ud.length}`);
+      const d = await this.kald(`${sti}&limit=${antal}&offset=${ud.length}`);
       ud.push(...d);
-      if (d.length < 500) return ud;
+      if (d.length < antal) return ud;
     }
   },
 
@@ -80,6 +80,8 @@ const api = {
     return this.hentProfil();
   },
   visInvitation: k => api.raa('/rest/v1/rpc/vis_invitation', 'POST', { k }),
+  visNulstilling: k => api.raa('/rest/v1/rpc/vis_nulstilling', 'POST', { k }),
+  nulstil: (k, p_ny) => api.raa('/rest/v1/rpc/nulstil_adgangskode', 'POST', { k, p_ny }),
   async opret(email, password, invitation) {
     const d = await this.raa('/auth/v1/signup', 'POST', { email, password, data: { invitation } });
     if (!d.access_token) return null; // mailen skal bekræftes først

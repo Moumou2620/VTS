@@ -1,5 +1,5 @@
 // Gør at appen virker uden net. Hæv VERSION, hver gang filerne ændres.
-const VERSION = 'vts-v2';
+const VERSION = 'vts-v3';
 const FILER = ['./', 'index.html', 'styles.css', 'regler.js', 'pdf.js', 'api.js', 'synk.js', 'konto.js', 'kontor.js', 'app.js', 'manifest.json',
   'icons/logo.png', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(
