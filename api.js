@@ -1,6 +1,11 @@
 // Forbindelse til VTS-databasen i Supabase. Nøglen er offentlig; adgangen styres af reglerne i database/opsaetning.sql.
 const SB_URL = 'https://tnxtwdwcyllhhrqqcwyu.supabase.co';
 const SB_KEY = 'sb_publishable_9LXvYLi-gad6f3FN2dPd3A_RQLB76IC';
+// Kontoret har sin egen side, kontor.html, med sit eget login. Så kan begge dele være åbne i samme browser.
+const KONTORSIDE = document.documentElement.hasAttribute('data-kontor');
+const SESSION = KONTORSIDE ? 'vts-kontor-session' : 'vts-session', PROFIL = KONTORSIDE ? 'vts-kontor-profil' : 'vts-profil';
+// Et brugernavn uden @ gemmes som en adresse, der ikke findes og ikke kan modtage mail
+const somMail = t => { t = t.trim().toLowerCase(); return t.includes('@') ? t : t + '@vts.invalid'; };
 const laes = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const skrivLs = (k, v) => v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k);
 
@@ -10,8 +15,8 @@ class ApiFejl extends Error {
 }
 
 const api = {
-  session: () => laes('vts-session'),
-  profil: () => laes('vts-profil'),
+  session: () => laes(SESSION),
+  profil: () => laes(PROFIL),
 
   async raa(sti, metode, krop, token, ekstra) {
     let r;
@@ -28,7 +33,7 @@ const api = {
   },
 
   gemSession(d) {
-    skrivLs('vts-session', { access_token: d.access_token, refresh_token: d.refresh_token, udloeber: Date.now() + d.expires_in * 1000, id: d.user.id });
+    skrivLs(SESSION, { access_token: d.access_token, refresh_token: d.refresh_token, udloeber: Date.now() + d.expires_in * 1000, id: d.user.id });
   },
 
   // Fornyer login, når det er ved at udløbe. Låsen sørger for, at to faner ikke fornyer samtidig.
@@ -43,11 +48,11 @@ const api = {
         this.gemSession(d);
         return d.access_token;
       } catch (e) {
-        if (e.status >= 400 && e.status < 500 && e.status !== 429) { skrivLs('vts-session', null); throw new ApiFejl('Du er logget ud. Log ind igen.', 401); }
+        if (e.status >= 400 && e.status < 500 && e.status !== 429) { skrivLs(SESSION, null); throw new ApiFejl('Du er logget ud. Log ind igen.', 401); }
         throw e;
       }
     };
-    return navigator.locks ? navigator.locks.request('vts-login', forny) : forny();
+    return navigator.locks ? navigator.locks.request(SESSION, forny) : forny();
   },
 
   async kald(sti, metode = 'GET', krop, ekstra) {
@@ -84,7 +89,8 @@ const api = {
   async hentProfil() {
     const [p] = await this.kald(`/rest/v1/profiler?id=eq.${this.session().id}&select=id,navn,medarbejdernr,rolle,aktiv`);
     if (!p || !p.aktiv) { await this.logUd(); throw new ApiFejl('Din adgang er lukket. Kontakt kontoret.', 403); }
-    skrivLs('vts-profil', p);
+    if (KONTORSIDE && p.rolle !== 'kontor') { await this.logUd(); throw new ApiFejl('Det er en chaufførkonto. Log ind med kontorets brugernavn.', 403); }
+    skrivLs(PROFIL, p);
     return p;
   },
   async logInd(email, password) {
@@ -102,7 +108,7 @@ const api = {
   },
   async logUd() {
     const t = this.session()?.access_token;
-    skrivLs('vts-session', null); skrivLs('vts-profil', null);
+    skrivLs(SESSION, null); skrivLs(PROFIL, null);
     if (t) await this.raa('/auth/v1/logout?scope=local', 'POST', undefined, t).catch(() => {});
   },
 };

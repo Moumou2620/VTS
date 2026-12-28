@@ -3,6 +3,7 @@
 Køresedler for chauffører og kontor. Virker i browseren og kan lægges på telefonens hjemmeskærm.
 
 - `index.html`, `app.js`, `styles.css`: skærme og udfyldelse
+- `kontor.html`, `kontor.json`: kontorets egen side med eget login. Samme kode som `index.html`
 - `regler.js`: beregning af arbejdstid og kontrol af pauser
 - `pdf.js`: PDF-udgaven
 - `api.js`, `synk.js`: forbindelse til databasen og afsendelse, når der er net

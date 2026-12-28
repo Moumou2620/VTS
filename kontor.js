@@ -94,7 +94,7 @@ async function hentBackup(knap) {
 }
 
 // ── MEDARBEJDERE ──
-const appLink = (slags, k) => `${location.origin}${location.pathname}#${slags}=${k}`;
+const appLink = (slags, k, rolle) => new URL(`${rolle === 'kontor' ? 'kontor.html' : './'}#${slags}=${k}`, location.href).href;
 // Danske numre kan skrives uden landekode. Giver null, hvis nummeret ikke kan bruges.
 function telefonnr(t) {
   t = t.replace(/[\s().-]/g, '').replace(/^00/, '+');
@@ -173,7 +173,7 @@ async function tegnFolk(nr) {
     const goer = async (f) => { try { await f(); await visFolk(); } catch (e) { besked(e.message); } };
     app.querySelectorAll('[data-send]').forEach(d => {
       const i = inv.find(x => x.kode === d.dataset.send);
-      linkboks(d, i.navn, i.telefon, `Hej ${i.navn}\n\nHer er dit link til VTS køresedler. Åbn det, og vælg en adgangskode:`, appLink('invitation', i.kode));
+      linkboks(d, i.navn, i.telefon, `Hej ${i.navn}\n\nHer er dit link til VTS køresedler. Åbn det, og vælg en adgangskode:`, appLink('invitation', i.kode, i.rolle));
     });
     app.querySelectorAll('[data-tlf]').forEach(f => f.onsubmit = e => {
       e.preventDefault();
@@ -188,7 +188,7 @@ async function tegnFolk(nr) {
       try {
         const k = await api.rpc('lav_nulstilling', { p_bruger: p.id }), d = document.createElement('div');
         d.dataset.nylink = '';
-        linkboks(d, p.navn, p.telefon, `Hej ${p.navn}\n\nHer er et link til at vælge en ny adgangskode til VTS. Det virker i 24 timer:`, appLink('nykode', k));
+        linkboks(d, p.navn, p.telefon, `Hej ${p.navn}\n\nHer er et link til at vælge en ny adgangskode til VTS. Det virker i 24 timer:`, appLink('nykode', k, p.rolle));
         b.closest('li').append(d); b.remove(); besked('Linket er klar og virker én gang i 24 timer.');
       } catch (e) { besked(e.message); b.disabled = false; }
     });
