@@ -132,6 +132,24 @@ insert into push (navn, til) select 'godkendt', array_agg(right(endpoint, 1)) fr
 reset role;
 insert into t (proeve, ok) select 'notifikation: ' || p.navn, p.til is not distinct from f.til from push p join (values ('privat', array['c']), ('igen', null), ('falsk', null), ('alle', array['b','c']), ('sendt', array['c']), ('ikkegodkendt', null), ('godkendt', array['a'])) f (navn, til) on f.navn = p.navn;
 insert into t (proeve, ok) select 'alle syv notifikationsprøver kørte', count(*) = 7 from push;
+-- Køresedler i gang
+set local role authenticated; select pg_temp.bliv('00000000-0000-4000-8000-00000000000a');
+select public.gem_kladde('00000000-0000-4000-8000-0000000000f1', current_date, '{"start":"07:00"}'), public.gem_kladde('00000000-0000-4000-8000-0000000000f2', null, '{}');
+insert into t (proeve, ok) select 'A ser egne kladder', count(*) = 2 from public.kladder;
+insert into t (proeve, ok) select 'kladder kan ikke skrives direkte', pg_temp.fejler('delete from public.kladder') and pg_temp.fejler($q$update public.kladder set data = '{}'$q$);
+select pg_temp.bliv('00000000-0000-4000-8000-00000000000b');
+insert into t (proeve, ok) select 'B ser ikke As kladder', count(*) = 0 from public.kladder;
+insert into t (proeve, ok) select 'B kan ikke overskrive As kladde', pg_temp.fejler($q$select public.gem_kladde('00000000-0000-4000-8000-0000000000f1', current_date, '{}')$q$);
+select public.slet_kladde('00000000-0000-4000-8000-0000000000f1');
+select pg_temp.bliv('00000000-0000-4000-8000-00000000000c');
+insert into t (proeve, ok) select 'kontor ser As kladde uændret', count(*) = 1 from public.kladder where id = '00000000-0000-4000-8000-0000000000f1' and data->>'start' = '07:00';
+insert into t (proeve, ok) select 'kladde er ikke en køreseddel', count(*) = 0 from public.koeresedler where id = '00000000-0000-4000-8000-0000000000f1';
+select pg_temp.bliv('00000000-0000-4000-8000-00000000000a');
+select public.gem_koereseddel('00000000-0000-4000-8000-0000000000f1', current_date, 'T10', '{"start":"07:00"}', 'data:image/png;base64,AA'), public.slet_kladde('00000000-0000-4000-8000-0000000000f2');
+insert into t (proeve, ok) select 'sendt eller slettet kladde forsvinder', count(*) = 0 from public.kladder where id in ('00000000-0000-4000-8000-0000000000f1', '00000000-0000-4000-8000-0000000000f2');
+set local role anon; select set_config('request.jwt.claims', '{"role":"anon"}', true);
+insert into t (proeve, ok) select 'uden login ses og gemmes ingen kladder', pg_temp.fejler('select * from public.kladder') and pg_temp.fejler($q$select public.gem_kladde(gen_random_uuid(), current_date, '{}')$q$);
+reset role;
 -- Resultatet vises som en "fejl" med vilje: det ruller alt tilbage
 do $$ declare r text; begin
   select case when bool_and(ok) then 'ALLE ' || count(*) || ' BESTÅET' else 'FEJL: ' || string_agg(proeve, '; ') filter (where ok is not true) end into r from t;
