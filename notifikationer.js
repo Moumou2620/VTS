@@ -64,6 +64,11 @@ async function aabnLink(hash) {
   await synk.koer();
   const s = await lager.hent(id);
   if (s?.status === 'afsluttet' && s.bruger === api.session()?.id) { fane = 'mine'; aktuel = s; visFaerdig(); scrollTo(0, 0); }
-  else if (!s && api.profil()?.rolle === 'kontor') { fane = 'kontor'; await aabnKontor(id); }
+  else if (!s && api.profil()?.rolle === 'kontor') {
+    fane = 'kontor';
+    if (!bred()) return aabnKontor(id);
+    const n = await hentSeddel(id);
+    syn = 'dag'; dag = n.dato; foelgIdag = dag === idag(); valgt = id; await visOverblik();
+  }
 }
 navigator.serviceWorker?.addEventListener('message', e => { if (typeof e.data?.aabn === 'string') aabnLink(e.data.aabn).catch(() => {}); });

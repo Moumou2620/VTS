@@ -292,14 +292,14 @@ async function afslut() {
 
 function visFaerdig(kontor = false) {
   kontorVisning = kontor;
-  const s = aktuel, { r, adv } = advarsler(s, kontor ? kontorListe : sedler);
+  const s = aktuel, { r, adv } = advarsler(s, kontor ? s.uge : sedler);
   top_.innerHTML = `<button class="tilbage" id="tilbage">Tilbage</button><span class="maerke">VTS</span>`;
   app.innerHTML = `<h2 class="titel">${esc(langDato(s.dato))}</h2><p class="note">Køreseddel ${esc(s.nr)}</p>
     <p class="${s.synk === 'ok' ? 'ok' : 'venter'}"><b>${kontor && !s.godkendt_tid ? 'Mangler godkendelse' : synkTekst(s)}</b></p>
     <dl><dt>Chauffør</dt><dd>${esc(s.chauffoer)}</dd><dt>Bil</dt><dd>${esc([s.regnr, s.haenger].filter(Boolean).join(' + '))}</dd>
     <dt>Tid</dt><dd>${esc(s.start)}–${esc(s.slut)}</dd><dt>Arbejdstid</dt><dd>${timerTekst(r.arbejde)}</dd><dt>Pause</dt><dd>${r.pause} min</dd><dt>Kørt</dt><dd>${r.km} km</dd></dl>
     ${adv.length ? `<div class="advarsel">${adv.map(t => `<p>${esc(t)}</p>`).join('')}</div>` : ''}
-    <ol class="ture">${s.ture.map(t => `<li><b>${esc(t.kunde)}</b><br>${esc(t.fra)} til ${esc(t.til)}</li>`).join('')}</ol>
+    ${turDetaljer(s)}
     ${s.bemaerkninger?.trim() ? `<p><b>Bemærkninger</b><br>${esc(s.bemaerkninger)}</p>` : ''}
     ${billedVisning(s)}
     ${kontor && !s.godkendt_tid ? '<button class="stor" id="godkend">Godkend køreseddel</button>' : ''}

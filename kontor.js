@@ -2,12 +2,12 @@
 let kontorValg = '', kontorListe = [], visning = 0;
 const kontorFejl = e => { if (e.status === 401) return visLogin(e.message); const f = $('#indhold'); if (f) f.innerHTML = `<p class="tom">${esc(e.message)}</p>`; };
 
-async function visKontor() {
+async function visMaaned() {
   await gemNu(); aktuel = null;
   const nr = ++visning;
-  app.innerHTML = `${visTop()}<div class="raekke"><h2>Køresedler</h2><input type="month" id="maaned" aria-label="Måned" value="${maaned}"></div><div id="paamind"></div><div id="indhold"><p class="tom">Henter køresedler</p></div><div id="backup"></div>`;
-  bindFaner(); visBackup(nr);
-  $('#maaned').onchange = e => { if (e.target.value) { maaned = e.target.value; visKontor(); } };
+  app.innerHTML = `${visTop()}${synValg()}<div class="raekke"><h2>Køresedler</h2><input type="month" id="maaned" aria-label="Måned" value="${maaned}"></div><div id="paamind"></div><div id="indhold"><p class="tom">Henter køresedler</p></div><div id="backup"></div>`;
+  bindFaner(); bindSyn(); visBackup(nr);
+  $('#maaned').onchange = e => { if (e.target.value) { maaned = e.target.value; visMaaned(); } };
   scrollTo(0, 0);
   const [aar, md] = maaned.split('-').map(Number);
   const slut = new Date(Date.UTC(aar, md, 6)).toISOString().slice(0, 10); // en uge ekstra, så hele uger kan tælles
@@ -43,10 +43,9 @@ function tegnKontor() {
 }
 
 async function aabnKontor(id) {
+  if (bred() && $('#overblik')) return visGennemsyn(id);
   try {
-    const [r] = await api.kald(`/rest/v1/koeresedler?select=${PULJE}&id=eq.${id}`);
-    if (!r) return besked('Køresedlen kunne ikke findes.');
-    aktuel = fraServer(r);
+    aktuel = await hentSeddel(id);
     visFaerdig(true); scrollTo(0, 0);
   } catch (e) { e.status === 401 ? visLogin(e.message) : besked(e.message); }
 }

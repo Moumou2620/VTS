@@ -7,6 +7,7 @@ Køresedler for chauffører og kontor. Virker i browseren og kan lægges på tel
 - `pdf.js`: PDF-udgaven
 - `api.js`, `synk.js`: forbindelse til databasen og afsendelse, når der er net
 - `konto.js`, `kontor.js`: login, invitationer og kontorets overblik
+- `overblik.js`: kontorets dagsoverblik, gennemgang og godkendelse på computeren
 - `billeder.js`: billeder på køresedlen og zip-fil til backup
 - `beskeder.js`: beskeder mellem medarbejdere
 - `notifikationer.js`: slå notifikationer til og fra, og åbn det, de handler om
