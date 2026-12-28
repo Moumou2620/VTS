@@ -146,6 +146,7 @@ function visSkema() {
   top_.innerHTML = `<button class="tilbage" id="tilbage">Tilbage</button><span class="maerke">VTS</span>`;
   app.innerHTML = `<form id="skema" autocomplete="off" novalidate>
     ${liste('l-kunde', unik('kunde'))}${liste('l-sted', unik('sted'))}${liste('l-regnr', unik('regnr'))}
+    <p class="note">Kontoret kan følge køresedlen, mens du udfylder den.</p>
     <section><h2>Chauffør og bil</h2>
       ${felt('dato', 'Dato', 'type="date"')}
       <p><b>${esc(s.chauffoer)}</b>${s.medarbejdernr ? `, nr. ${esc(s.medarbejdernr)}` : ''}</p>

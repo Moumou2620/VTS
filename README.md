@@ -17,6 +17,7 @@ Køresedler for chauffører og kontor. Virker i browseren og kan lægges på tel
 - `database/02_udvidelse.sql`: telefonnummer, glemt adgangskode og backup. Køres efter `opsaetning.sql`
 - `database/03_billeder_og_beskeder.sql`: lukket billedlager og beskeder. Køres som nr. 3
 - `database/04_notifikationer.sql`: tilmeldte enheder og hvem der får besked. Køres som nr. 4
+- `database/05_igangvaerende.sql`: køresedler, der er i gang. Køres som nr. 5
 - `database/test.sql`: prøver adgangsreglerne og ruller alt tilbage
 
 Nøglen i `api.js` er offentlig. Adgangen styres af reglerne i databasen. Læg aldrig en hemmelig nøgle (`sb_secret_…`) i koden.
