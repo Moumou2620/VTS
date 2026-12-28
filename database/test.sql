@@ -1,6 +1,7 @@
 -- Prøver adgangsreglerne med opdigtede brugere. Alt rulles tilbage til sidst, så intet bliver gemt.
 begin;
 create temp table t (nr serial, proeve text, ok boolean) on commit drop;
+create temp table push (navn text, til text[]) on commit drop; grant all on push to service_role;
 grant all on t to authenticated, anon; grant usage on sequence t_nr_seq to authenticated, anon;
 create function pg_temp.bliv(u text) returns void language sql as
 $$ select set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true) $$;
@@ -104,6 +105,33 @@ set local role anon; select set_config('request.jwt.claims', '{"role":"anon"}', 
 insert into t (proeve, ok) select 'uden login ses intet', pg_temp.fejler('select * from public.koeresedler') and pg_temp.fejler('select * from public.profiler') and pg_temp.fejler('select * from public.invitationer') and pg_temp.fejler('select * from public.beskeder') and pg_temp.fejler('select * from public.samtaler()')
   and (select count(*) from storage.objects where bucket_id = 'billeder') = 0;
 reset role;
+-- Notifikationer (A er aktiv igen)
+update public.profiler set aktiv = true where id = '00000000-0000-4000-8000-00000000000a';
+set local role authenticated; select pg_temp.bliv('00000000-0000-4000-8000-00000000000a');
+select public.push_tilmeld('https://fcm.googleapis.com/fcm/send/proeve-a', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', 'AAAAAAAAAAAAAAAAAAAAAA');
+insert into t (proeve, ok) select 'fremmed adresse afvises', pg_temp.fejler($q$select public.push_tilmeld('https://ond.example/fcm.googleapis.com/', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', 'AAAAAAAAAAAAAAAAAAAAAA')$q$) and pg_temp.fejler($q$select public.push_tilmeld('https://fcm.googleapis.com.ond.example/x', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', 'AAAAAAAAAAAAAAAAAAAAAA')$q$);
+insert into t (proeve, ok) select 'enheder og nøgle kan ikke læses', pg_temp.fejler('select * from public.push_enheder') and pg_temp.fejler('select * from public.push_noegle') and pg_temp.fejler('select * from public.push_noegle_hent()');
+insert into t (proeve, ok) select 'bruger kan ikke kalde klargøring', pg_temp.fejler($q$select * from public.push_klargoer('00000000-0000-4000-8000-00000000000c', 'besked', gen_random_uuid())$q$);
+select public.gem_koereseddel('00000000-0000-4000-8000-0000000000d9', current_date, 'T9', '{"start":"07:00"}', 'data:image/png;base64,AA');
+insert into public.beskeder (id, til, tekst) values ('00000000-0000-4000-8000-0000000000e1', '00000000-0000-4000-8000-00000000000c', 'privat'), ('00000000-0000-4000-8000-0000000000e2', null, 'til alle');
+select pg_temp.bliv('00000000-0000-4000-8000-00000000000b');
+select public.push_tilmeld('https://web.push.apple.com/proeve-b', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', 'AAAAAAAAAAAAAAAAAAAAAA'), public.push_afmeld('https://fcm.googleapis.com/fcm/send/proeve-a');
+select pg_temp.bliv('00000000-0000-4000-8000-00000000000c');
+select public.push_tilmeld('https://updates.push.services.mozilla.com/proeve-c', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', 'AAAAAAAAAAAAAAAAAAAAAA');
+reset role; set local role service_role;
+insert into push (navn, til) select 'privat', array_agg(right(endpoint, 1) order by endpoint) from public.push_klargoer('00000000-0000-4000-8000-00000000000a', 'besked', '00000000-0000-4000-8000-0000000000e1');
+insert into push (navn, til) select 'igen', array_agg(right(endpoint, 1)) from public.push_klargoer('00000000-0000-4000-8000-00000000000a', 'besked', '00000000-0000-4000-8000-0000000000e1');
+insert into push (navn, til) select 'falsk', array_agg(right(endpoint, 1)) from public.push_klargoer('00000000-0000-4000-8000-00000000000b', 'besked', '00000000-0000-4000-8000-0000000000e2');
+insert into push (navn, til) select 'alle', array_agg(right(endpoint, 1) order by right(endpoint, 1)) from public.push_klargoer('00000000-0000-4000-8000-00000000000a', 'besked', '00000000-0000-4000-8000-0000000000e2') where right(endpoint, 9) like '%proeve-_';
+insert into push (navn, til) select 'sendt', array_agg(right(endpoint, 1)) from public.push_klargoer('00000000-0000-4000-8000-00000000000a', 'sendt', '00000000-0000-4000-8000-0000000000d9') where right(endpoint, 9) like '%proeve-_';
+insert into push (navn, til) select 'ikkegodkendt', array_agg(right(endpoint, 1)) from public.push_klargoer('00000000-0000-4000-8000-00000000000c', 'godkendt', '00000000-0000-4000-8000-0000000000d9');
+reset role; set local role authenticated; select pg_temp.bliv('00000000-0000-4000-8000-00000000000c');
+select public.godkend_koereseddel(id, opdateret) from public.koeresedler where id = '00000000-0000-4000-8000-0000000000d9';
+reset role; set local role service_role;
+insert into push (navn, til) select 'godkendt', array_agg(right(endpoint, 1)) from public.push_klargoer('00000000-0000-4000-8000-00000000000c', 'godkendt', '00000000-0000-4000-8000-0000000000d9');
+reset role;
+insert into t (proeve, ok) select 'notifikation: ' || p.navn, p.til is not distinct from f.til from push p join (values ('privat', array['c']), ('igen', null), ('falsk', null), ('alle', array['b','c']), ('sendt', array['c']), ('ikkegodkendt', null), ('godkendt', array['a'])) f (navn, til) on f.navn = p.navn;
+insert into t (proeve, ok) select 'alle syv notifikationsprøver kørte', count(*) = 7 from push;
 -- Resultatet vises som en "fejl" med vilje: det ruller alt tilbage
 do $$ declare r text; begin
   select case when bool_and(ok) then 'ALLE ' || count(*) || ' BESTÅET' else 'FEJL: ' || string_agg(proeve, '; ') filter (where ok is not true) end into r from t;
