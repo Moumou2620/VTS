@@ -89,20 +89,20 @@ const appLink = (slags, k) => `${location.origin}${location.pathname}#${slags}=$
 function telefonnr(t) {
   t = t.replace(/[\s().-]/g, '').replace(/^00/, '+');
   if (/^\d{8}$/.test(t)) t = '+45' + t;
-  return !t || /^\+\d{8,15}$/.test(t) ? t : null;
+  return !t || /^\+45\d{8}$/.test(t) || /^\+(?!45)\d{8,15}$/.test(t) ? t : null;
 }
-const FORKERT_NR = 'Telefonnummeret er ikke gyldigt. Skriv 8 cifre, eller begynd med + og landekode.';
+const FORKERT_NR = 'Telefonnummeret er ikke gyldigt. Et dansk nummer skal have 8 cifre. Andre begynder med + og landekode.';
 // Linket står altid på skærmen, så det kan kopieres, også hvor deling ikke virker
-function linkboks(d, telefon, tekst, l) {
+function linkboks(d, navn, telefon, tekst, l) {
   const text = `${tekst}\n${l}`;
   d.className = 'linkboks';
   d.innerHTML = `<div><a class="lille" href="${esc(`sms:${telefon}?&body=${encodeURIComponent(text)}`)}">Send SMS</a><button type="button" class="lille" data-kopi>Kopiér link</button>${navigator.share ? '<button type="button" class="fjern" data-del>Del på anden måde</button>' : ''}</div>
-    <input readonly aria-label="Link" value="${esc(l)}">`;
+    <input readonly aria-label="Link til ${esc(navn)}" value="${esc(l)}">`;
   const felt = d.querySelector('input');
   felt.onfocus = () => felt.select();
   d.querySelector('[data-kopi]').onclick = async () => {
-    try { await navigator.clipboard.writeText(l); besked('Linket er kopieret.'); }
-    catch { felt.focus(); felt.select(); besked(document.execCommand('copy') ? 'Linket er kopieret.' : 'Linket er markeret. Kopiér det herfra.'); }
+    try { await navigator.clipboard.writeText(text); besked(`Linket til ${navn} er kopieret.`); }
+    catch { felt.focus(); felt.select(); besked(document.execCommand('copy') ? `Linket til ${navn} er kopieret.` : `Linket til ${navn} er markeret, men ikke kopieret. Kopiér det herfra.`); }
   };
   const del = d.querySelector('[data-del]');
   if (del) del.onclick = () => navigator.share({ text }).catch(e => { if (e.name !== 'AbortError') besked('Deling virker ikke her. Brug Kopiér link.'); });
@@ -128,9 +128,30 @@ async function visFolk() {
       await visFolk(); $('#indhold h2')?.scrollIntoView(); besked('Invitationen er klar. Tryk på Send SMS.');
     } catch (f) { besked(f.message); if (b) b.disabled = false; }
   };
+  await tegnFolk(nr);
+}
+
+const AABNE = () => `brugt=is.null&udloeber=gt.${encodeURIComponent(new Date().toISOString())}`;
+// Fjerner brugte invitationer fra skærmen, så et gammelt link ikke bliver sendt til en anden
+async function tjekInvitationer() {
+  const vist = [...app.querySelectorAll('[data-send]')], nr = visning;
+  if (document.hidden || !vist.length) return;
+  try {
+    const aabne = new Set((await api.kald(`/rest/v1/invitationer?select=kode&${AABNE()}`)).map(i => i.kode));
+    const brugte = vist.filter(d => d.isConnected && !aabne.has(d.dataset.send));
+    if (nr !== visning || !brugte.length) return;
+    besked(`Invitationen til ${brugte.map(d => d.closest('li').querySelector('b').textContent).join(', ')} er brugt eller fjernet.`);
+    brugte.forEach(d => d.closest('li').remove());
+    if (!app.querySelector('details[open], [data-nylink]')) await tegnFolk(nr); // forstyrrer ikke noget, der er i gang
+  } catch {}
+}
+setInterval(tjekInvitationer, 15000);
+addEventListener('visibilitychange', tjekInvitationer);
+
+async function tegnFolk(nr) {
   try {
     const [inv, folk] = await Promise.all([
-      api.kald(`/rest/v1/invitationer?select=kode,navn,rolle,telefon&brugt=is.null&udloeber=gt.${encodeURIComponent(new Date().toISOString())}&order=oprettet.desc`),
+      api.kald(`/rest/v1/invitationer?select=kode,navn,rolle,telefon&${AABNE()}&order=oprettet.desc`),
       api.kald('/rest/v1/profiler?select=id,navn,medarbejdernr,rolle,aktiv,telefon&order=navn')]);
     if (nr !== visning || !$('#indhold')) return;
     const rolle = r => r === 'kontor' ? 'Kontor' : 'Chauffør';
@@ -142,7 +163,7 @@ async function visFolk() {
     const goer = async (f) => { try { await f(); await visFolk(); } catch (e) { besked(e.message); } };
     app.querySelectorAll('[data-send]').forEach(d => {
       const i = inv.find(x => x.kode === d.dataset.send);
-      linkboks(d, i.telefon, `Hej ${i.navn}\n\nHer er dit link til VTS køresedler. Åbn det, og vælg en adgangskode:`, appLink('invitation', i.kode));
+      linkboks(d, i.navn, i.telefon, `Hej ${i.navn}\n\nHer er dit link til VTS køresedler. Åbn det, og vælg en adgangskode:`, appLink('invitation', i.kode));
     });
     app.querySelectorAll('[data-tlf]').forEach(f => f.onsubmit = e => {
       e.preventDefault();
@@ -156,7 +177,8 @@ async function visFolk() {
       b.disabled = true;
       try {
         const k = await api.rpc('lav_nulstilling', { p_bruger: p.id }), d = document.createElement('div');
-        linkboks(d, p.telefon, `Hej ${p.navn}\n\nHer er et link til at vælge en ny adgangskode til VTS. Det virker i 24 timer:`, appLink('nykode', k));
+        d.dataset.nylink = '';
+        linkboks(d, p.navn, p.telefon, `Hej ${p.navn}\n\nHer er et link til at vælge en ny adgangskode til VTS. Det virker i 24 timer:`, appLink('nykode', k));
         b.closest('li').append(d); b.remove(); besked('Linket er klar og virker én gang i 24 timer.');
       } catch (e) { besked(e.message); b.disabled = false; }
     });
