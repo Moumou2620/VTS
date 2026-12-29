@@ -95,13 +95,20 @@ async function hentBackup(knap) {
 
 // ── MEDARBEJDERE ──
 const appLink = (slags, k, rolle) => new URL(`${rolle === 'kontor' ? 'kontor.html' : './'}#${slags}=${k}`, location.href).href;
-// Danske numre kan skrives uden landekode. Giver null, hvis nummeret ikke kan bruges.
+// Danske numre kan skrives uden landekode eller med 45 foran. Giver null, hvis nummeret ikke kan bruges.
+// Mellemrum, bindestreger og usynlige tegn fra kopierede numre fjernes. Bogstaver gør nummeret ugyldigt.
+const rensNr = t => t.normalize('NFKC').replace(/[^\p{L}\d+]/gu, '').replace(/^00/, '+');
 function telefonnr(t) {
-  t = t.replace(/[\s().-]/g, '').replace(/^00/, '+');
+  t = rensNr(t);
   if (/^\d{8}$/.test(t)) t = '+45' + t;
+  if (/^45\d{8}$/.test(t)) t = '+' + t;
   return !t || /^\+45\d{8}$/.test(t) || /^\+(?!45)\d{8,15}$/.test(t) ? t : null;
 }
-const FORKERT_NR = 'Telefonnummeret er ikke gyldigt. Et dansk nummer skal have 8 cifre. Andre begynder med + og landekode.';
+function forkertNr(t) {
+  const r = rensNr(t), dansk = r.replace(/^\+45/, ''), n = dansk.replace(/\D/g, '').length;
+  if (/\p{L}/u.test(r)) return `Skriv kun tal i telefonnummeret. Der står "${r}".`;
+  return `Appen læser nummeret som ${dansk || 'tomt'}. Det er ${n} ${n === 1 ? 'ciffer' : 'cifre'}, og et dansk nummer skal have 8. Udenlandske numre begynder med + og landekode.`;
+}
 // Linket står altid på skærmen, så det kan kopieres, også hvor deling ikke virker
 function linkboks(d, navn, telefon, tekst, l) {
   const text = `${tekst}\n${l}`;
@@ -122,7 +129,7 @@ async function visFolk() {
   const nr = ++visning;
   app.innerHTML = `${visTop()}<form id="inviter"><h2>Inviter en medarbejder</h2>
     <div class="felt"><label for="i-navn">Navn</label><input id="i-navn" required maxlength="80" autocomplete="off"></div>
-    <div class="felt"><label for="i-tlf">Telefonnummer</label><input id="i-tlf" type="tel" inputmode="tel" maxlength="24" autocomplete="off"></div>
+    <div class="felt"><label for="i-tlf">Telefonnummer</label><input id="i-tlf" type="tel" inputmode="tel" maxlength="40" autocomplete="off"></div>
     <div class="to"><div class="felt"><label for="i-nr">Medarbejdernummer</label><input id="i-nr" maxlength="20" autocomplete="off"></div>
     <div class="felt"><label for="i-rolle">Adgang</label><select id="i-rolle"><option value="chauffoer">Chauffør</option><option value="kontor">Kontor</option></select></div></div>
     <p class="note">Skriv ikke CPR-nummer. Kontor kan se og godkende alles køresedler.</p>
@@ -131,7 +138,7 @@ async function visFolk() {
   $('#inviter').onsubmit = async e => {
     e.preventDefault();
     const telefon = telefonnr($('#i-tlf').value);
-    if (telefon === null) return besked(FORKERT_NR);
+    if (telefon === null) return besked(forkertNr($('#i-tlf').value));
     const b = e.submitter; if (b) b.disabled = true;
     try {
       await api.kald('/rest/v1/invitationer', 'POST', { telefon, navn: $('#i-navn').value.trim(), medarbejdernr: $('#i-nr').value.trim(), rolle: $('#i-rolle').value });
@@ -169,7 +176,7 @@ async function tegnFolk(nr) {
         <div data-send="${i.kode}"></div><div><button class="fjern" data-slet="${i.kode}">Fjern invitation</button></div></li>`).join('')}</ul>` : ''}
       <h2>Medarbejdere</h2><ul>${folk.map(p => `<li class="person"><b>${esc(p.navn)}</b><span>${[rolle(p.rolle), p.medarbejdernr && `nr. ${esc(p.medarbejdernr)}`, p.telefon && esc(p.telefon), !p.aktiv && 'adgang lukket'].filter(Boolean).join(', ')}</span>
         ${p.id === api.session()?.id ? '' : `<div>${p.aktiv ? `<button class="lille" data-nykode="${p.id}">Ny adgangskode</button>` : ''}<button class="${p.aktiv ? 'fjern' : 'lille'}" data-aktiv="${p.id}" data-til="${!p.aktiv}">${p.aktiv ? 'Luk adgang' : 'Åbn adgang'}</button></div>`}
-        <details><summary>${p.telefon ? 'Ret telefonnummer' : 'Tilføj telefonnummer'}</summary><form data-tlf="${p.id}"><input type="tel" inputmode="tel" maxlength="24" autocomplete="off" aria-label="Telefonnummer til ${esc(p.navn)}" value="${esc(p.telefon)}"><button class="lille">Gem</button></form></details></li>`).join('')}</ul>`;
+        <details><summary>${p.telefon ? 'Ret telefonnummer' : 'Tilføj telefonnummer'}</summary><form data-tlf="${p.id}"><input type="tel" inputmode="tel" maxlength="40" autocomplete="off" aria-label="Telefonnummer til ${esc(p.navn)}" value="${esc(p.telefon)}"><button class="lille">Gem</button></form></details></li>`).join('')}</ul>`;
     const goer = async (f) => { try { await f(); await visFolk(); } catch (e) { besked(e.message); } };
     app.querySelectorAll('[data-send]').forEach(d => {
       const i = inv.find(x => x.kode === d.dataset.send);
@@ -178,7 +185,7 @@ async function tegnFolk(nr) {
     app.querySelectorAll('[data-tlf]').forEach(f => f.onsubmit = e => {
       e.preventDefault();
       const telefon = telefonnr(f.querySelector('input').value);
-      if (telefon === null) return besked(FORKERT_NR);
+      if (telefon === null) return besked(forkertNr(f.querySelector('input').value));
       goer(async () => { await api.kald(`/rest/v1/profiler?id=eq.${f.dataset.tlf}`, 'PATCH', { telefon }); besked('Telefonnummeret er gemt.'); });
     });
     app.querySelectorAll('[data-nykode]').forEach(b => b.onclick = async () => {
